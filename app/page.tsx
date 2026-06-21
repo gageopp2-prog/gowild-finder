@@ -1,65 +1,298 @@
-import Image from "next/image";
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Nav from '@/components/Nav';
+import AirportSearch from '@/components/AirportSearch';
+import SavedAirports from '@/components/SavedAirports';
+import BlackoutCalendar from '@/components/BlackoutCalendar';
+import { isDateBlackedOut } from '@/lib/blackoutUtils';
+import { getAirportByCode } from '@/lib/seedAirports';
+import { MaxStops } from '@/lib/types';
 
-export default function Home() {
+type TripType = 'oneway' | 'roundtrip';
+
+export default function HomePage() {
+  const router = useRouter();
+  const [tripType, setTripType] = useState<TripType>('oneway');
+  const [origin, setOrigin] = useState('');
+  const [destination, setDestination] = useState('');
+  const [date, setDate] = useState('');
+  const [returnDate, setReturnDate] = useState('');
+  const [maxStops, setMaxStops] = useState<MaxStops>(2);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const dateBlackout = date ? isDateBlackedOut(date) : null;
+  const returnDateBlackout = returnDate ? isDateBlackedOut(returnDate) : null;
+
+  function validate() {
+    const errs: Record<string, string> = {};
+    let ok = true;
+
+    if (!origin.trim()) {
+      errs.origin = 'Enter an origin airport code.';
+      ok = false;
+    } else if (!getAirportByCode(origin)) {
+      ok = false; // AirportSearch shows the invalid-code message inline
+    }
+
+    if (!date) {
+      errs.date = 'Choose a departure date to search live flights.';
+      ok = false;
+    }
+
+    if (origin && destination && origin.toUpperCase() === destination.toUpperCase()) {
+      errs.destination = 'Origin and destination cannot be the same airport.';
+      ok = false;
+    } else if (destination.trim() && !getAirportByCode(destination)) {
+      ok = false; // AirportSearch shows the invalid-code message inline
+    }
+
+    if (tripType === 'roundtrip') {
+      if (!destination.trim() || !getAirportByCode(destination)) {
+        errs.destination = errs.destination || 'Choose a destination for a round-trip search.';
+        ok = false;
+      }
+      if (!returnDate) {
+        errs.returnDate = 'Choose a return date.';
+        ok = false;
+      } else if (date && returnDate <= date) {
+        errs.returnDate = 'Return date must be after the departure date.';
+        ok = false;
+      }
+    }
+
+    setErrors(errs);
+    return ok;
+  }
+
+  function handleSearch() {
+    if (!validate()) return;
+    const params = new URLSearchParams({
+      origin: origin.toUpperCase(),
+      maxStops: String(maxStops),
+      tripType,
+      date,
+    });
+    if (destination && getAirportByCode(destination)) params.set('destination', destination.toUpperCase());
+    if (tripType === 'roundtrip' && returnDate) params.set('returnDate', returnDate);
+    router.push(`/results?${params.toString()}`);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="min-h-screen bg-white">
+      <Nav />
+
+      {/* Hero — real travel photography with a deep-green brand overlay */}
+      <div className="relative overflow-hidden bg-[#0F6744]">
+        <img
+          src="/images/hero.jpg"
+          alt="Mountain landscape at sunrise"
+          className="absolute inset-0 w-full h-full object-cover"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+        {/* Green brand overlay keeps text legible and on-brand */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0a4f34]/85 via-[#0F6744]/80 to-[#0F6744]/90" aria-hidden="true" />
+
+        <div className="relative max-w-3xl mx-auto px-4 pt-16 pb-20 text-center flex flex-col gap-3">
+          <h1 className="text-4xl sm:text-5xl font-black text-white leading-tight tracking-tight drop-shadow-sm">
+            Find your next GoWild trip.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-white/85 text-base sm:text-lg max-w-xl mx-auto">
+            Search real scheduled Frontier flights from any airport, and check GoWild blackout dates before you book.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      </div>
+
+      <div className="max-w-3xl mx-auto px-4 -mt-9 pb-16 flex flex-col gap-8">
+        {/* Search widget */}
+        <div className="relative bg-white border border-[#D9DEDC] rounded-2xl shadow-lg shadow-[#0F6744]/5 p-6 sm:p-7 flex flex-col gap-5">
+
+          {/* Trip type selector */}
+          <div className="flex gap-1 bg-[#F4F6F5] rounded-lg p-1 self-center w-full sm:w-auto sm:min-w-[280px]">
+            {(['oneway', 'roundtrip'] as TripType[]).map(t => (
+              <button
+                key={t}
+                onClick={() => { setTripType(t); setErrors({}); }}
+                className={`flex-1 py-2 px-5 rounded text-sm font-semibold transition-colors ${
+                  tripType === t
+                    ? 'bg-white text-[#0F6744] shadow-sm'
+                    : 'text-[#6B7280] hover:text-[#1F2933]'
+                }`}
+              >
+                {t === 'oneway' ? 'One-way' : 'Round-trip'}
+              </button>
+            ))}
+          </div>
+
+          <AirportSearch
+            value={origin}
+            onChange={v => { setOrigin(v); setErrors(e => ({ ...e, origin: undefined as unknown as string })); }}
+            placeholder="MSP, DEN, DFW..."
+            label="From"
+            required
+            error={errors.origin}
+          />
+
+          <AirportSearch
+            value={destination}
+            onChange={v => { setDestination(v); setErrors(e => ({ ...e, destination: undefined as unknown as string })); }}
+            placeholder={tripType === 'roundtrip' ? 'Required for round-trip' : 'Any destination (optional)'}
+            label={tripType === 'roundtrip' ? 'To' : 'To (optional)'}
+            required={tripType === 'roundtrip'}
+            error={errors.destination}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-[#1F2933] text-xs font-semibold uppercase tracking-wide">
+                Departure date<span className="text-[#B42318] ml-0.5">*</span>
+              </label>
+              <input
+                type="date"
+                className={`w-full bg-white border rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F6744] focus:border-transparent transition-all text-[#1F2933] ${errors.date ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#D9DEDC]'}`}
+                value={date}
+                onChange={e => { setDate(e.target.value); setErrors(ex => ({ ...ex, date: undefined as unknown as string })); }}
+              />
+              {errors.date && <p className="text-[#B42318] text-xs">{errors.date}</p>}
+              {dateBlackout && !errors.date && (
+                <p className="text-[#B54708] text-xs font-medium mt-0.5">
+                  Possible blackout: {dateBlackout.notes} ({dateBlackout.pass_type})
+                </p>
+              )}
+            </div>
+
+            {tripType === 'roundtrip' ? (
+              <div className="flex flex-col gap-1">
+                <label className="text-[#1F2933] text-xs font-semibold uppercase tracking-wide">
+                  Return date<span className="text-[#B42318] ml-0.5">*</span>
+                </label>
+                <input
+                  type="date"
+                  className={`w-full bg-white border rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F6744] focus:border-transparent transition-all text-[#1F2933] ${errors.returnDate ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#D9DEDC]'}`}
+                  value={returnDate}
+                  onChange={e => { setReturnDate(e.target.value); setErrors(ex => ({ ...ex, returnDate: undefined as unknown as string })); }}
+                  min={date || undefined}
+                />
+                {errors.returnDate && <p className="text-[#B42318] text-xs">{errors.returnDate}</p>}
+                {returnDateBlackout && !errors.returnDate && (
+                  <p className="text-[#B54708] text-xs font-medium mt-0.5">
+                    Possible blackout: {returnDateBlackout.notes} ({returnDateBlackout.pass_type})
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <label className="text-[#1F2933] text-xs font-semibold uppercase tracking-wide">Max stops</label>
+                <select
+                  className="w-full bg-white border border-[#D9DEDC] rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F6744] focus:border-transparent transition-all text-[#1F2933]"
+                  value={maxStops}
+                  onChange={e => setMaxStops(Number(e.target.value) as MaxStops)}
+                >
+                  <option value={0}>Direct only</option>
+                  <option value={1}>Up to 1 stop</option>
+                  <option value={2}>Up to 2 stops</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {tripType === 'roundtrip' && (
+            <div className="flex flex-col gap-1">
+              <label className="text-[#1F2933] text-xs font-semibold uppercase tracking-wide">Max stops</label>
+              <select
+                className="w-full bg-white border border-[#D9DEDC] rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F6744] focus:border-transparent transition-all text-[#1F2933]"
+                value={maxStops}
+                onChange={e => setMaxStops(Number(e.target.value) as MaxStops)}
+              >
+                <option value={0}>Direct only</option>
+                <option value={1}>Up to 1 stop</option>
+                <option value={2}>Up to 2 stops</option>
+              </select>
+            </div>
+          )}
+
+          <button
+            onClick={handleSearch}
+            className="w-full bg-[#0F6744] hover:bg-[#0a4f34] text-white font-bold py-3.5 rounded-xl text-base transition-colors shadow-sm"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            Search Flights
+          </button>
         </div>
-      </main>
+
+        {/* Saved / Suggested airports */}
+        <SavedAirports onSelect={code => setOrigin(code)} />
+
+        {/* Honest imagery band — decorative travel collage, no fake route links */}
+        <div className="relative rounded-2xl overflow-hidden border border-[#D9DEDC]">
+          <div className="absolute inset-0 grid grid-cols-4" aria-hidden="true">
+            <img src="/images/beaches.jpg" alt="" className="w-full h-full object-cover" />
+            <img src="/images/mountains.jpg" alt="" className="w-full h-full object-cover" />
+            <img src="/images/city.jpg" alt="" className="w-full h-full object-cover" />
+            <img src="/images/parks.jpg" alt="" className="w-full h-full object-cover" />
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0a4f34]/92 via-[#0F6744]/85 to-[#0F6744]/92" aria-hidden="true" />
+          <div className="relative px-6 sm:px-10 py-9 sm:py-11 max-w-2xl">
+            <p className="text-white font-black text-xl sm:text-2xl tracking-tight leading-tight">
+              Only real Frontier schedules — no guesswork.
+            </p>
+            <p className="text-white/85 text-sm mt-2 leading-relaxed">
+              Every result is a live scheduled Frontier flight with a real flight number and time. We never invent
+              routes or prices — always confirm GoWild seat availability on flyfrontier.com.
+            </p>
+          </div>
+        </div>
+
+        {/* Blackout calendar preview */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-[#1F2933] text-sm font-semibold">GoWild Blackout Calendar</p>
+            <a href="/blackouts" className="text-[#0F6744] text-xs font-medium hover:underline">View all</a>
+          </div>
+          <BlackoutCalendar selectedDate={date} onSelectDate={d => setDate(d)} />
+        </div>
+
+        {/* How it works */}
+        <div className="flex flex-col gap-3">
+          <h2 className="text-[#1F2933] text-lg font-black tracking-tight">How it works</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <HowStep
+              n={1}
+              title="Pick your airport & date"
+              desc="Choose where you're starting from and when you want to fly. Add a destination, or leave it open to explore."
+            />
+            <HowStep
+              n={2}
+              title="See real scheduled flights"
+              desc="We pull live scheduled Frontier flights from a flight-data API — real flight numbers and times, never mock data."
+            />
+            <HowStep
+              n={3}
+              title="Check blackouts & book"
+              desc="Cross-check GoWild blackout dates, then confirm seat availability and book directly on flyfrontier.com."
+            />
+          </div>
+        </div>
+
+        {/* Global disclaimer */}
+        <div className="bg-[#F4F6F5] border border-[#D9DEDC] rounded-xl px-4 py-3">
+          <p className="text-[10px] text-[#6B7280] leading-relaxed text-center">
+            GoWild Finder shows live scheduled Frontier flights from a third-party flight data API.
+            A scheduled flight is not a confirmed booking and does not guarantee GoWild availability.
+            Blackout dates shown are estimates only — confirm everything at flyfrontier.com before booking.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HowStep({ n, title, desc }: { n: number; title: string; desc: string }) {
+  return (
+    <div className="bg-white border border-[#D9DEDC] rounded-xl p-4 flex flex-col gap-2 hover:shadow-sm transition-shadow">
+      <span className="w-8 h-8 rounded-lg bg-[#E8F3EE] text-[#0F6744] font-black text-sm flex items-center justify-center">
+        {n}
+      </span>
+      <p className="text-[#1F2933] font-semibold text-sm">{title}</p>
+      <p className="text-[#6B7280] text-xs leading-relaxed">{desc}</p>
     </div>
   );
 }

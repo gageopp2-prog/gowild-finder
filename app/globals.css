@@ -1,8 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F4F6F5;
+  --foreground: #1F2933;
+  --green-primary: #0F6744;
+  --green-secondary: #248168;
+  --green-tint: #E8F3EE;
+  --border-gray: #D9DEDC;
+  --text-muted: #6B7280;
+  --warning-red: #B42318;
+  --warning-bg: #FEF3F2;
+  --alert-orange: #B54708;
 }
 
 @theme inline {
@@ -10,17 +18,25 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-gw-green: #0F6744;
+  --color-gw-green-dark: #0a4f34;
+  --color-gw-green-secondary: #248168;
+  --color-gw-tint: #E8F3EE;
+  --color-gw-page: #F4F6F5;
+  --color-gw-border: #D9DEDC;
+  --color-gw-text: #1F2933;
+  --color-gw-muted: #6B7280;
+  --color-gw-warning: #B42318;
+  --color-gw-warning-bg: #FEF3F2;
+  --color-gw-orange: #B54708;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
+
+/* Remove dark mode override — this app is always light */

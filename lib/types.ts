@@ -24,6 +24,8 @@ export interface Airport {
   latitude: number;
   longitude: number;
   timezone: string;
+  /** Common alternate search terms (nicknames, metro names, old codes) */
+  aliases?: string[];
 }
 
 export interface FrontierRoute {
@@ -161,4 +163,35 @@ export interface RouteSnapshot {
   added_routes: number;
   removed_routes: number;
   notes: string;
+}
+
+/**
+ * An ESTIMATED 1-stop self-connection, built by pairing two separate live
+ * direct Frontier legs (origin→hub, hub→destination). This is NOT a verified
+ * single ticket and carries no GoWild/baggage/protection guarantee — both legs
+ * must be confirmed and booked on Frontier. See lib/connectionFinder.ts.
+ */
+export interface Connection {
+  hub: string;                  // layover airport IATA
+  leg1: LiveFlight;             // origin → hub
+  leg2: LiveFlight;             // hub → destination
+  layoverMinutes: number;       // computed at the hub (single timezone)
+  totalMinutes: number;         // origin departure → destination arrival (tz-aware)
+  overnight: boolean;           // true if the layover crosses local midnight
+}
+
+export interface ConnectionsApiResponse {
+  ok: boolean;
+  origin: string;
+  destination: string;
+  date: string;
+  connections: Connection[];
+  /** Which scan was run: 'quick' (top candidates) or 'deep' (all reachable). */
+  mode: 'quick' | 'deep';
+  /** Hubs actually queried for leg 2 in this run. */
+  hubsChecked: string[];
+  /** Total reachable connection-airport candidates available from the database. */
+  hubsTotal: number;
+  cached: boolean;
+  error?: string;
 }

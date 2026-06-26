@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Nav from '@/components/Nav';
+import { runAirportSelfChecks } from '@/lib/seedAirports';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -186,6 +187,9 @@ export default function ApiTestPage() {
       </div>
 
       <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col gap-5">
+        {/* Airport coverage self-check — verifies ORD + alias/city search */}
+        <AirportSelfCheckPanel />
+
         {/* Data accuracy warning */}
         <div className="bg-[#FEF3F2] border border-[#B42318]/20 rounded-xl px-4 py-3 text-xs text-[#B42318] leading-relaxed font-medium">
           ⚠ Research tool only. AeroDataBox results may not match Frontier&apos;s bookable inventory. Validate all data against Frontier&apos;s booking page before using for any booking guidance.
@@ -327,6 +331,36 @@ export default function ApiTestPage() {
           It is never included in client bundles or exposed in browser requests.
           URLs in the detail panels have the key value replaced with <code className="bg-[#F4F6F5] px-1 rounded">[REDACTED]</code>.
         </div>
+      </div>
+    </div>
+  );
+}
+
+function AirportSelfCheckPanel() {
+  const checks = runAirportSelfChecks();
+  const allPass = checks.every(c => c.pass);
+  return (
+    <div className="bg-white border border-[#D9DEDC] rounded-xl p-5 flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <p className="text-[#1F2933] font-semibold text-sm">Airport coverage self-check</p>
+        <span className={`text-xs px-2.5 py-0.5 rounded-full border font-semibold ${
+          allPass ? 'bg-[#E8F3EE] text-[#0F6744] border-[#0F6744]/20' : 'bg-[#FEF3F2] text-[#B42318] border-[#B42318]/20'
+        }`}>
+          {allPass ? 'All passing' : 'Needs attention'}
+        </span>
+      </div>
+      <div className="flex flex-col divide-y divide-[#D9DEDC]">
+        {checks.map(c => (
+          <div key={c.name} className="flex items-start gap-3 py-2">
+            <span className={`text-xs font-bold shrink-0 mt-0.5 ${c.pass ? 'text-[#0F6744]' : 'text-[#B42318]'}`}>
+              {c.pass ? '✓' : '✗'}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[#1F2933] text-xs font-medium">{c.name}</p>
+              <p className="text-[#6B7280] text-[11px] font-mono break-words">{c.detail}</p>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

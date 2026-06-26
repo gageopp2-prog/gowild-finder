@@ -39,4 +39,40 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Mobile guardrails: never let a stray element force horizontal scroll / zoom.
+   We clip horizontal overflow on the BODY only (not <html>), so the sticky nav,
+   which scrolls within <html>, keeps working. `overflow-x: clip` avoids creating a
+   scroll container; Tailwind's compiler may emit it as `hidden` for older targets,
+   which is why we keep it off <html>. The real overflow is fixed at the source
+   (see Nav's min-w-0 + overflow-x-auto) — this is just a backstop. */
+html {
+  max-width: 100%;
+}
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Media never overflows its container on small screens. */
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Horizontally scrollable bars (e.g. the nav on narrow phones) without a visible scrollbar. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Remove dark mode override — this app is always light */

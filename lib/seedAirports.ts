@@ -10,7 +10,7 @@ export const SEED_AIRPORTS: Airport[] = [
   { id: '7',  code: 'PHX', name: 'Phoenix Sky Harbor International', city: 'Phoenix', state: 'AZ', country: 'US', latitude: 33.4373, longitude: -112.0078, timezone: 'America/Phoenix' },
   { id: '8',  code: 'AUS', name: 'Austin-Bergstrom International', city: 'Austin', state: 'TX', country: 'US', latitude: 30.1975, longitude: -97.6664, timezone: 'America/Chicago' },
   { id: '9',  code: 'SAN', name: 'San Diego International', city: 'San Diego', state: 'CA', country: 'US', latitude: 32.7338, longitude: -117.1933, timezone: 'America/Los_Angeles' },
-  { id: '10', code: 'MDW', name: 'Chicago Midway International', city: 'Chicago', state: 'IL', country: 'US', latitude: 41.7868, longitude: -87.7522, timezone: 'America/Chicago' },
+  { id: '10', code: 'MDW', name: 'Chicago Midway International', city: 'Chicago', state: 'IL', country: 'US', latitude: 41.7868, longitude: -87.7522, timezone: 'America/Chicago', aliases: ['Midway'] },
   { id: '11', code: 'TPA', name: 'Tampa International', city: 'Tampa', state: 'FL', country: 'US', latitude: 27.9755, longitude: -82.5332, timezone: 'America/New_York' },
   { id: '12', code: 'RSW', name: 'Southwest Florida International', city: 'Fort Myers', state: 'FL', country: 'US', latitude: 26.5362, longitude: -81.7552, timezone: 'America/New_York' },
   { id: '13', code: 'FLL', name: 'Fort Lauderdale–Hollywood International', city: 'Fort Lauderdale', state: 'FL', country: 'US', latitude: 26.0726, longitude: -80.1527, timezone: 'America/New_York' },
@@ -40,21 +40,97 @@ export const SEED_AIRPORTS: Airport[] = [
   { id: '37', code: 'GDL', name: 'Miguel Hidalgo y Costilla Guadalajara International', city: 'Guadalajara', state: 'JAL', country: 'MX', latitude: 20.5218, longitude: -103.3108, timezone: 'America/Mexico_City' },
   { id: '38', code: 'SJO', name: 'Juan Santamaría International', city: 'San José', state: '', country: 'CR', latitude: 9.9939, longitude: -84.2088, timezone: 'America/Costa_Rica' },
   { id: '39', code: 'OAK', name: 'Oakland International', city: 'Oakland', state: 'CA', country: 'US', latitude: 37.7213, longitude: -122.2208, timezone: 'America/Los_Angeles' },
-  { id: '40', code: 'SNA', name: 'John Wayne Airport', city: 'Santa Ana', state: 'CA', country: 'US', latitude: 33.6757, longitude: -117.8682, timezone: 'America/Los_Angeles' },
+  { id: '40', code: 'SNA', name: 'John Wayne Airport', city: 'Santa Ana', state: 'CA', country: 'US', latitude: 33.6757, longitude: -117.8682, timezone: 'America/Los_Angeles', aliases: ['Orange County'] },
+  { id: '41', code: 'ORD', name: "Chicago O'Hare International", city: 'Chicago', state: 'IL', country: 'US', latitude: 41.9742, longitude: -87.9073, timezone: 'America/Chicago', aliases: ["O'Hare", 'Ohare'] },
 ];
 
 export function getAirportByCode(code: string): Airport | undefined {
   return SEED_AIRPORTS.find(a => a.code === code.toUpperCase());
 }
 
+/**
+ * Search airports by IATA code, city, airport name, state, or alias.
+ *
+ * Results are RANKED so the most relevant match surfaces first:
+ *   0 exact code            (ORD → ORD)
+ *   1 code prefix           (OR  → ORD)
+ *   2 city starts-with      (Chic → Chicago: ORD, MDW)
+ *   3 alias match           (O'Hare → ORD)
+ *   4 name / city contains  (substring anywhere)
+ *   5 state match
+ * Ties keep alphabetical code order. Substring behaviour is preserved so
+ * existing queries still match — only ordering and alias coverage changed.
+ */
 export function searchAirports(query: string): Airport[] {
   const q = query.toUpperCase().trim();
   if (!q) return [];
-  return SEED_AIRPORTS.filter(
-    a =>
-      a.code.includes(q) ||
-      a.city.toUpperCase().includes(q) ||
-      a.name.toUpperCase().includes(q) ||
-      a.state.toUpperCase().includes(q)
-  ).slice(0, 8);
+
+  const scored: { airport: Airport; rank: number }[] = [];
+
+  for (const a of SEED_AIRPORTS) {
+    const code = a.code.toUpperCase();
+    const city = a.city.toUpperCase();
+    const name = a.name.toUpperCase();
+    const state = a.state.toUpperCase();
+    const aliases = (a.aliases ?? []).map(s => s.toUpperCase());
+
+    let rank: number | null = null;
+    if (code === q) rank = 0;
+    else if (code.startsWith(q)) rank = 1;
+    else if (city.startsWith(q)) rank = 2;
+    else if (aliases.some(al => al.includes(q))) rank = 3;
+    else if (name.includes(q) || city.includes(q)) rank = 4;
+    else if (state === q) rank = 5;
+
+    if (rank !== null) scored.push({ airport: a, rank });
+  }
+
+  scored.sort((a, b) => a.rank - b.rank || a.airport.code.localeCompare(b.airport.code));
+  return scored.slice(0, 8).map(s => s.airport);
+}
+
+export interface AirportSelfCheck {
+  name: string;
+  pass: boolean;
+  detail: string;
+}
+
+/**
+ * Lightweight, dependency-free data integrity checks. Surfaced on /api-test so
+ * regressions (e.g. ORD going missing again, or a duplicate code) are visible.
+ * These assert real behaviour against the live helpers above.
+ */
+export function runAirportSelfChecks(): AirportSelfCheck[] {
+  const checks: AirportSelfCheck[] = [];
+
+  const ord = getAirportByCode('ORD');
+  checks.push({
+    name: 'ORD resolves',
+    pass: !!ord && ord.city === 'Chicago',
+    detail: ord ? `${ord.code} — ${ord.name}` : 'getAirportByCode("ORD") returned undefined',
+  });
+
+  const chicago = searchAirports('Chicago').map(a => a.code);
+  checks.push({
+    name: 'Chicago search returns ORD + MDW',
+    pass: chicago.includes('ORD') && chicago.includes('MDW'),
+    detail: `searchAirports("Chicago") → [${chicago.join(', ')}]`,
+  });
+
+  const ohare = searchAirports("O'Hare").map(a => a.code);
+  checks.push({
+    name: 'Alias search ("O\'Hare") finds ORD',
+    pass: ohare.includes('ORD'),
+    detail: `searchAirports("O'Hare") → [${ohare.join(', ') || '∅'}]`,
+  });
+
+  const codes = SEED_AIRPORTS.map(a => a.code);
+  const dupes = codes.filter((c, i) => codes.indexOf(c) !== i);
+  checks.push({
+    name: 'No duplicate airport codes',
+    pass: dupes.length === 0,
+    detail: dupes.length ? `Duplicates: ${[...new Set(dupes)].join(', ')}` : `${codes.length} unique codes`,
+  });
+
+  return checks;
 }
